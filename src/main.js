@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
 
 const canvas = document.querySelector("#world");
 const scene = new THREE.Scene();
@@ -56,6 +57,8 @@ let characterActions = {};
 let activeCharacterAction = null;
 let currentLocomotion = "idle";
 let characterLoadFailed = false;
+let playerIsMoving = false;
+let playerMoveMode = "walk";
 
 function playCharacterAction(name, fade = 0.22) {
   const next = characterActions[name];
@@ -65,8 +68,8 @@ function playCharacterAction(name, fade = 0.22) {
   activeCharacterAction = next;
 }
 
-const characterLoader = GLTFLoader ? new GLTFLoader() : null;
-if (characterLoader) characterLoader.load(
+const characterLoader = new GLTFLoader();
+characterLoader.load(
   "https://models.vinish.dev/animations/mannequin-man.glb",
   (gltf) => {
     const model = gltf.scene;
@@ -82,12 +85,14 @@ if (characterLoader) characterLoader.load(
     for (const clip of gltf.animations) {
       const key = clip.name.toLowerCase().replace(/[^a-z]/g, "");
       if (key.includes("idle") && !characterActions.idle) characterActions.idle = characterMixer.clipAction(clip);
-      if (key === "walk" || key.includes("walking")) characterActions.walk = characterMixer.clipAction(clip);
-      if (key === "run" || key.includes("running")) characterActions.run = characterMixer.clipAction(clip);
+      if (key.includes("walk") && !characterActions.walk) characterActions.walk = characterMixer.clipAction(clip);
+      if (key.includes("run") && !characterActions.run) characterActions.run = characterMixer.clipAction(clip);
       if (key.includes("jump") && !characterActions.jump) characterActions.jump = characterMixer.clipAction(clip);
     }
     if (!characterActions.idle && gltf.animations[0]) characterActions.idle = characterMixer.clipAction(gltf.animations[0]);
-    playCharacterAction("idle", 0);
+    if (characterActions.jump) characterActions.jump.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+    currentLocomotion = playerIsMoving ? playerMoveMode : "idle";
+    playCharacterAction(currentLocomotion, 0);
     notify("PLAYER CHARACTER READY");
   },
   undefined,
@@ -131,9 +136,20 @@ function startGameAudio(){
   if(gameAudio){if(gameAudio.context.state==="suspended")gameAudio.context.resume();return;}
   const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;
   const context=new AudioCtx();const master=context.createGain();master.gain.value=.10;master.connect(context.destination);
-  const wind=context.createOscillator();const windGain=context.createGain();wind.type="sine";wind.frequency.value=88;windGain.gain.value=.025;wind.connect(windGain);windGain.connect(master);wind.start();
-  const low=context.createOscillator();const lowGain=context.createGain();low.type="sine";low.frequency.value=52;lowGain.gain.value=.008;low.connect(lowGain);lowGain.connect(master);low.start();
-  gameAudio={context,master,wind,windGain,low,lowGain};
+  const wind=context.createOscillator();const windGain=context.createGain();wind.type="sine";wind.frequency.value=88;windGain.gain.value=.012;wind.connect(windGain);windGain.connect(master);wind.start();
+  const low=context.createOscillator();const lowGain=context.createGain();low.type="sine";low.frequency.value=52;lowGain.gain.value=.004;low.connect(lowGain);lowGain.connect(master);low.start();
+  const footstepBuffer=context.createBuffer(1,Math.floor(context.sampleRate*.12),context.sampleRate);
+  const samples=footstepBuffer.getChannelData(0);
+  for(let i=0;i<samples.length;i++){const fade=1-i/samples.length;samples[i]=(Math.random()*2-1)*fade*fade;}
+  gameAudio={context,master,wind,windGain,low,lowGain,footstepBuffer};
+}
+let footstepClock = 0;
+function playFootstep(){
+  if(!gameAudio || gameAudio.context.state!=="running") return;
+  const ctx=gameAudio.context,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+  source.buffer=gameAudio.footstepBuffer;filter.type="lowpass";filter.frequency.value=190;
+  gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.11,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.12);
+  source.connect(filter);filter.connect(gain);gain.connect(gameAudio.master);source.start();
 }
 function begin(){
   if(started) return;
@@ -176,6 +192,8 @@ function movePlayer(dt){
  x+=moveX;z+=moveZ;const len=Math.hypot(x,z);
  if(len>1){x/=len;z/=len}
  const moving=Math.hypot(x,z)>.08;
+ playerIsMoving=moving;
+ playerMoveMode=len>.78?"run":"walk";
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
  const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
  const dir=forward.multiplyScalar(-z).add(right.multiplyScalar(x));
@@ -188,8 +206,9 @@ function movePlayer(dt){
  if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}
  player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);
  player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
- const nextState=!onGround&&characterActions.jump?"jump":moving?(len>.78?"run":"walk"):"idle";
+ const nextState=!onGround&&characterActions.jump?"jump":moving?playerMoveMode:"idle";
  if(nextState!==currentLocomotion){currentLocomotion=nextState;playCharacterAction(nextState);}
+ if(moving && onGround){footstepClock+=dt;const stepGap=playerMoveMode==="run"?.34:.52;if(footstepClock>=stepGap){footstepClock=0;playFootstep();}}else{footstepClock=0;}
 }
 function updateCamera(dt){const target=new THREE.Vector3(player.position.x,player.position.y+1.05,player.position.z);const offset=new THREE.Vector3(Math.sin(yaw)*5.2,2.35+pitch*2,Math.cos(yaw)*5.2);const desired=target.clone().add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+.25,target.z)}
 function updateBots(dt,t){for(const b of bots){if(!b.alive)continue;b.phase+=dt*.8;const dx=player.position.x-b.group.position.x,dz=player.position.z-b.group.position.z,d=Math.hypot(dx,dz);if(d<22&&d>5){b.group.position.x+=(dx/d)*dt*1.15;b.group.position.z+=(dz/d)*dt*1.15;b.group.rotation.y=Math.atan2(dx,dz)}else{b.group.position.x+=Math.sin(b.phase)*dt*.55;b.group.position.z+=Math.cos(b.phase*.7)*dt*.55}if(d<3.3&&Math.random()<dt*.16){health=Math.max(0,health-4);updateHud()}}}
