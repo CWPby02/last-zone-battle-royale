@@ -52,7 +52,7 @@ scene.add(player);
 const characterRoot = new THREE.Group();
 player.add(characterRoot);
 let characterLoaded = false;
-const { GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js");
+const { GLTFLoader } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js");
 const characterLoader = new GLTFLoader();
 characterLoader.load(
   "https://cdn.mint.gg/owned-artifacts/6e6644048bf22fc6a8d1ed5d3098919b162b724fb157fbae88d27dea7d66b0c6",
