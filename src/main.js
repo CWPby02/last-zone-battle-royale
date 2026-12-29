@@ -75,6 +75,11 @@ document.querySelector("#resume").addEventListener("click",()=>{paused=false;pau
 document.addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="Space"&&started&&!paused&&onGround){velocityY=7.2;onGround=false}});
 document.addEventListener("keyup",e=>keys[e.code]=false);
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===canvas&&started&&!paused){yaw-=e.movementX*.0024;pitch=Math.max(-.55,Math.min(.35,pitch-e.movementY*.0018))}});
+let touchLookId=null,lastTouchX=0,lastTouchY=0;
+canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="touch"&&started&&!paused){touchLookId=e.pointerId;lastTouchX=e.clientX;lastTouchY=e.clientY;canvas.setPointerCapture(e.pointerId)}});
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="touch"&&e.pointerId===touchLookId&&started&&!paused){const dx=e.clientX-lastTouchX,dy=e.clientY-lastTouchY;lastTouchX=e.clientX;lastTouchY=e.clientY;yaw-=dx*.006;pitch=Math.max(-.55,Math.min(.35,pitch-dy*.004))}});
+function endTouchLook(e){if(e.pointerId===touchLookId)touchLookId=null}
+canvas.addEventListener("pointerup",endTouchLook);canvas.addEventListener("pointercancel",endTouchLook);
 canvas.addEventListener("click",()=>{if(started&&!paused&&matchMedia("(pointer:fine)").matches&&document.pointerLockElement!==canvas)canvas.requestPointerLock?.()});
 function shoot(){if(!started||paused)return;camera.updateMatrixWorld();raycaster.setFromCamera(center,camera);let best=null,bestD=65;for(const bot of bots){if(!bot.alive)continue;const p=bot.group.position.clone().add(new THREE.Vector3(0,1.15,0));const d=p.distanceTo(raycaster.ray.origin);if(d>bestD)continue;const to=p.clone().sub(raycaster.ray.origin).normalize();if(raycaster.ray.direction.dot(to)>.992){best=bot;bestD=d}}if(best){best.health-=50;if(best.health<=0){best.alive=false;scene.remove(best.group);kills++;updateHud();notify("TARGET ELIMINATED")}else notify("TARGET HIT")}else notify("SHOT FIRED")}
 document.querySelector("#fire").addEventListener("pointerdown",e=>{e.preventDefault();shoot()});
