@@ -52,6 +52,7 @@ scene.add(player);
 const characterRoot = new THREE.Group();
 player.add(characterRoot);
 let characterLoaded = false;
+let characterMixer = null;
 let GLTFLoader = null;
 try {
   ({ GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js"));
@@ -63,8 +64,12 @@ if (characterLoader) characterLoader.load(
   "https://cdn.mint.gg/owned-artifacts/6e6644048bf22fc6a8d1ed5d3098919b162b724fb157fbae88d27dea7d66b0c6",
   (gltf) => {
     const model = gltf.scene;
-    model.scale.setScalar(1);
-    model.position.set(0, 0, 0);
+    const originalBounds = new THREE.Box3().setFromObject(model);
+    const originalSize = originalBounds.getSize(new THREE.Vector3());
+    model.scale.setScalar(1.78 / Math.max(originalSize.y, 0.01));
+    const fittedBounds = new THREE.Box3().setFromObject(model);
+    const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
+    model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
     model.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
@@ -76,6 +81,13 @@ if (characterLoader) characterLoader.load(
     });
     characterRoot.add(model);
     characterLoaded = true;
+    if (gltf.animations && gltf.animations.length) {
+      characterMixer = new THREE.AnimationMixer(model);
+      const idle = gltf.animations.find(clip => /idle|stand/i.test(clip.name)) || gltf.animations[0];
+      characterMixer.clipAction(idle).play();
+    } else {
+      console.warn("No animation clips in this model; natural limb movement requires a rigged animated model.");
+    }
     notify("CHARACTER MODEL LOADED");
   },
   undefined,
@@ -113,13 +125,20 @@ const startScreen=document.querySelector("#start-screen"),pauseScreen=document.q
 const toast=document.querySelector("#toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.t);notify.t=setTimeout(()=>toast.classList.remove("show"),1700)}
 function updateHud(){document.querySelector("#health-value").textContent=Math.round(health);document.querySelector("#health-fill").style.width=health+"%";document.querySelector("#kills").textContent=String(kills).padStart(2,"0");document.querySelector("#survivors").textContent=String(1+bots.filter(b=>b.alive).length).padStart(2,"0")}
+let gameAudio = null;
+function startGameAudio(){
+  if(gameAudio){if(gameAudio.context.state==="suspended")gameAudio.context.resume();return;}
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;
+  const context=new AudioCtx();const master=context.createGain();master.gain.value=.10;master.connect(context.destination);
+  const wind=context.createOscillator();const windGain=context.createGain();wind.type="sine";wind.frequency.value=88;windGain.gain.value=.025;wind.connect(windGain);windGain.connect(master);wind.start();
+  const low=context.createOscillator();const lowGain=context.createGain();low.type="sine";low.frequency.value=52;lowGain.gain.value=.008;low.connect(lowGain);lowGain.connect(master);low.start();
+  gameAudio={context,master,wind,windGain,low,lowGain};
+}
 function begin(){
   if(started) return;
-  started=true;
-  paused=false;
-  startScreen.classList.add("hidden");
-  pauseScreen.classList.add("hidden");
-  notify("TRAINING ISLAND — GO!");
+  started=true;paused=false;
+  startScreen.classList.add("hidden");pauseScreen.classList.add("hidden");
+  startGameAudio();notify("TRAINING ISLAND — GO!");
   if(matchMedia("(pointer:fine)").matches) canvas.requestPointerLock?.();
 }
 const startButton=document.querySelector("#start");
@@ -150,9 +169,9 @@ joy.addEventListener("pointermove",e=>{if(e.pointerId===joyPointer)joystickMove(
 function joyEnd(){joyPointer=null;moveX=0;moveZ=0;stick.style.transform="translate(0,0)"}
 joy.addEventListener("pointerup",joyEnd);joy.addEventListener("pointercancel",joyEnd);
 function movePlayer(dt){let x=0,z=0;if(keys.KeyW||keys.ArrowUp)z-=1;if(keys.KeyS||keys.ArrowDown)z+=1;if(keys.KeyA||keys.ArrowLeft)x-=1;if(keys.KeyD||keys.ArrowRight)x+=1;x+=moveX;z+=moveZ;const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const dir=forward.multiplyScalar(-z).add(right.multiplyScalar(x));if(dir.lengthSq()>.001){dir.normalize();player.position.addScaledVector(dir,7.2*dt);player.rotation.y=Math.atan2(dir.x,dir.z)}velocityY-=18*dt;player.position.y+=velocityY*dt;if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92)}
-function updateCamera(dt){const target=new THREE.Vector3(player.position.x,player.position.y+1.55,player.position.z);const offset=new THREE.Vector3(Math.sin(yaw)*7,3.3+pitch*3,Math.cos(yaw)*7);const desired=target.clone().add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+.05,target.z)}
+function updateCamera(dt){const target=new THREE.Vector3(player.position.x,player.position.y+1.05,player.position.z);const offset=new THREE.Vector3(Math.sin(yaw)*5.2,2.35+pitch*2,Math.cos(yaw)*5.2);const desired=target.clone().add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+.25,target.z)}
 function updateBots(dt,t){for(const b of bots){if(!b.alive)continue;b.phase+=dt*.8;const dx=player.position.x-b.group.position.x,dz=player.position.z-b.group.position.z,d=Math.hypot(dx,dz);if(d<22&&d>5){b.group.position.x+=(dx/d)*dt*1.15;b.group.position.z+=(dz/d)*dt*1.15;b.group.rotation.y=Math.atan2(dx,dz)}else{b.group.position.x+=Math.sin(b.phase)*dt*.55;b.group.position.z+=Math.cos(b.phase*.7)*dt*.55}if(d<3.3&&Math.random()<dt*.16){health=Math.max(0,health-4);updateHud()}}}
-function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);if(started&&!paused){elapsed+=dt;movePlayer(dt);updateBots(dt,elapsed);if(elapsed>35){zoneRadius=Math.max(19,49-(elapsed-35)*.22);zone.scale.setScalar(zoneRadius/49);document.querySelector("#zone-label").textContent="SHRINKING";if(Math.hypot(player.position.x,player.position.z)>zoneRadius){health=Math.max(0,health-dt*2);updateHud()}}if(health<=0){paused=true;notify("MATCH OVER — TRY AGAIN");pauseScreen.classList.remove("hidden");pauseScreen.querySelector("h2").textContent="MATCH OVER"}updateCamera(dt)}else if(!started){camera.position.set(9,7,12);camera.lookAt(0,0,0);player.rotation.y=Math.sin(performance.now()*.00025)*.2}renderer.render(scene,camera)}
+function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);if(started&&!paused){elapsed+=dt;movePlayer(dt);if(characterMixer)characterMixer.update(dt);updateBots(dt,elapsed);if(elapsed>35){zoneRadius=Math.max(19,49-(elapsed-35)*.22);zone.scale.setScalar(zoneRadius/49);document.querySelector("#zone-label").textContent="SHRINKING";if(Math.hypot(player.position.x,player.position.z)>zoneRadius){health=Math.max(0,health-dt*2);updateHud()}}if(health<=0){paused=true;notify("MATCH OVER — TRY AGAIN");pauseScreen.classList.remove("hidden");pauseScreen.querySelector("h2").textContent="MATCH OVER"}updateCamera(dt)}else if(!started){camera.position.set(9,7,12);camera.lookAt(0,0,0);player.rotation.y=Math.sin(performance.now()*.00025)*.2}renderer.render(scene,camera)}
 tick();
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
 if(matchMedia("(pointer:coarse)").matches)document.querySelector("#hint").textContent="LEFT STICK MOVE  •  JUMP  •  FIRE";
