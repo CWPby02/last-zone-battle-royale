@@ -1,5 +1,10 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+let GLTFLoader = null;
+try {
+  ({ GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js"));
+} catch (error) {
+  console.warn("Optional character animation loader unavailable; using built-in character.", error);
+}
 
 const canvas = document.querySelector("#world");
 const scene = new THREE.Scene();
@@ -60,6 +65,26 @@ let characterLoadFailed = false;
 let playerIsMoving = false;
 let playerMoveMode = "walk";
 
+// Always-visible local fallback so a remote model failure never leaves the player invisible.
+const fallbackCharacter = new THREE.Group();
+characterRoot.add(fallbackCharacter);
+const skinMat = mat(0xb88d70), shirtMat = mat(0x263b35), pantsMat = mat(0x303b42), bootMat = mat(0x171d20);
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.29,.62,5,10), shirtMat);
+torso.position.y=1.12; torso.castShadow=true; fallbackCharacter.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(.205,18,14), skinMat);
+head.position.y=1.78; head.castShadow=true; fallbackCharacter.add(head);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(.09,.11,.16,10),skinMat);
+neck.position.y=1.57; fallbackCharacter.add(neck);
+const armPivots=[], legPivots=[];
+for (const side of [-1,1]) {
+  const armPivot=new THREE.Group(); armPivot.position.set(side*.36,1.38,0); fallbackCharacter.add(armPivot); armPivots.push(armPivot);
+  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.42,4,8),skinMat); arm.position.y=-.27; arm.castShadow=true; armPivot.add(arm);
+  const legPivot=new THREE.Group(); legPivot.position.set(side*.16,.78,0); fallbackCharacter.add(legPivot); legPivots.push(legPivot);
+  const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.48,4,8),pantsMat); leg.position.y=-.31; leg.castShadow=true; legPivot.add(leg);
+  const boot=new THREE.Mesh(new THREE.BoxGeometry(.2,.12,.34),bootMat); boot.position.set(0,-.59,.07); boot.castShadow=true; legPivot.add(boot);
+}
+let fallbackWalkTime=0;
+
 function playCharacterAction(name, fade = 0.22) {
   const next = characterActions[name];
   if (!next || activeCharacterAction === next) return;
@@ -68,8 +93,8 @@ function playCharacterAction(name, fade = 0.22) {
   activeCharacterAction = next;
 }
 
-const characterLoader = new GLTFLoader();
-characterLoader.load(
+const characterLoader = GLTFLoader ? new GLTFLoader() : null;
+if (characterLoader) characterLoader.load(
   "https://models.vinish.dev/animations/mannequin-man.glb",
   (gltf) => {
     const model = gltf.scene;
@@ -80,6 +105,7 @@ characterLoader.load(
       }
     });
     characterRoot.add(model);
+    fallbackCharacter.visible = false;
     characterLoaded = true;
     characterMixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) {
@@ -97,6 +123,7 @@ characterLoader.load(
   },
   undefined,
   (error) => {
+    fallbackCharacter.visible = true;
     characterLoadFailed = true;
     console.error("Rigged character failed to load:", error);
     notify("PLAYER MODEL FAILED TO LOAD");
@@ -135,7 +162,7 @@ let gameAudio = null;
 function startGameAudio(){
   if(gameAudio){if(gameAudio.context.state==="suspended")gameAudio.context.resume();return;}
   const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;
-  const context=new AudioCtx();const master=context.createGain();master.gain.value=.10;master.connect(context.destination);
+  const context=new AudioCtx();const master=context.createGain();master.gain.value=.28;master.connect(context.destination);
   const wind=context.createOscillator();const windGain=context.createGain();wind.type="sine";wind.frequency.value=88;windGain.gain.value=.012;wind.connect(windGain);windGain.connect(master);wind.start();
   const low=context.createOscillator();const lowGain=context.createGain();low.type="sine";low.frequency.value=52;lowGain.gain.value=.004;low.connect(lowGain);lowGain.connect(master);low.start();
   const footstepBuffer=context.createBuffer(1,Math.floor(context.sampleRate*.12),context.sampleRate);
@@ -148,7 +175,7 @@ function playFootstep(){
   if(!gameAudio || gameAudio.context.state!=="running") return;
   const ctx=gameAudio.context,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
   source.buffer=gameAudio.footstepBuffer;filter.type="lowpass";filter.frequency.value=190;
-  gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.11,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.12);
+  gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.42,ctx.currentTime+.012);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);
   source.connect(filter);filter.connect(gain);gain.connect(gameAudio.master);source.start();
 }
 function begin(){
@@ -206,6 +233,11 @@ function movePlayer(dt){
  if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}
  player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);
  player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
+ fallbackWalkTime += dt * (moving ? (playerMoveMode==="run"?10:6) : 2);
+ const swing = moving && onGround ? Math.sin(fallbackWalkTime)*.62 : 0;
+ legPivots[0].rotation.x=swing; legPivots[1].rotation.x=-swing;
+ armPivots[0].rotation.x=-swing*.72; armPivots[1].rotation.x=swing*.72;
+ torso.position.y=1.12+(moving?Math.abs(Math.sin(fallbackWalkTime*2))*.025:Math.sin(fallbackWalkTime)*.008);
  const nextState=!onGround&&characterActions.jump?"jump":moving?playerMoveMode:"idle";
  if(nextState!==currentLocomotion){currentLocomotion=nextState;playCharacterAction(nextState);}
  if(moving && onGround){footstepClock+=dt;const stepGap=playerMoveMode==="run"?.34:.52;if(footstepClock>=stepGap){footstepClock=0;playFootstep();}}else{footstepClock=0;}
