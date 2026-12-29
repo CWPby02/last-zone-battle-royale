@@ -47,53 +47,54 @@ const player=new THREE.Group();
 player.position.set(0,0,5);
 scene.add(player);
 
-// Realistic male character asset (CC0). The procedural placeholder is removed;
-// this model is loaded as the first visual pass. Rigged locomotion is a later milestone.
+// Rigged male character with embedded locomotion clips (CC BY 4.0).
 const characterRoot = new THREE.Group();
 player.add(characterRoot);
 let characterLoaded = false;
 let characterMixer = null;
-let GLTFLoader = null;
-try {
-  ({ GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js"));
-} catch (error) {
-  console.error("GLTFLoader import failed; continuing without external character model:", error);
+let characterActions = {};
+let activeCharacterAction = null;
+let currentLocomotion = "idle";
+let characterLoadFailed = false;
+
+function playCharacterAction(name, fade = 0.22) {
+  const next = characterActions[name];
+  if (!next || activeCharacterAction === next) return;
+  next.reset().fadeIn(fade).play();
+  if (activeCharacterAction) activeCharacterAction.fadeOut(fade);
+  activeCharacterAction = next;
 }
-const characterLoader = GLTFLoader ? new GLTFLoader() : null;
-if (characterLoader) characterLoader.load(
-  "https://cdn.mint.gg/owned-artifacts/6e6644048bf22fc6a8d1ed5d3098919b162b724fb157fbae88d27dea7d66b0c6",
+
+const characterLoader = new GLTFLoader();
+characterLoader.load(
+  "https://models.vinish.dev/animations/mannequin-man.glb",
   (gltf) => {
     const model = gltf.scene;
-    const originalBounds = new THREE.Box3().setFromObject(model);
-    const originalSize = originalBounds.getSize(new THREE.Vector3());
-    model.scale.setScalar(1.78 / Math.max(originalSize.y, 0.01));
-    const fittedBounds = new THREE.Box3().setFromObject(model);
-    const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
-    model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
     model.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
         node.receiveShadow = true;
-        if (node.material) {
-          node.material.roughness = Math.max(node.material.roughness ?? 0.65, 0.55);
-        }
       }
     });
     characterRoot.add(model);
     characterLoaded = true;
-    if (gltf.animations && gltf.animations.length) {
-      characterMixer = new THREE.AnimationMixer(model);
-      const idle = gltf.animations.find(clip => /idle|stand/i.test(clip.name)) || gltf.animations[0];
-      characterMixer.clipAction(idle).play();
-    } else {
-      console.warn("No animation clips in this model; natural limb movement requires a rigged animated model.");
+    characterMixer = new THREE.AnimationMixer(model);
+    for (const clip of gltf.animations) {
+      const key = clip.name.toLowerCase().replace(/[^a-z]/g, "");
+      if (key.includes("idle") && !characterActions.idle) characterActions.idle = characterMixer.clipAction(clip);
+      if (key === "walk" || key.includes("walking")) characterActions.walk = characterMixer.clipAction(clip);
+      if (key === "run" || key.includes("running")) characterActions.run = characterMixer.clipAction(clip);
+      if (key.includes("jump") && !characterActions.jump) characterActions.jump = characterMixer.clipAction(clip);
     }
-    notify("CHARACTER MODEL LOADED");
+    if (!characterActions.idle && gltf.animations[0]) characterActions.idle = characterMixer.clipAction(gltf.animations[0]);
+    playCharacterAction("idle", 0);
+    notify("PLAYER CHARACTER READY");
   },
   undefined,
   (error) => {
-    console.error("Character model failed to load:", error);
-    notify("CHARACTER MODEL COULD NOT LOAD — CHECK INTERNET");
+    characterLoadFailed = true;
+    console.error("Rigged character failed to load:", error);
+    notify("PLAYER MODEL FAILED TO LOAD");
   }
 );
 
@@ -168,7 +169,28 @@ joy.addEventListener("pointerdown",e=>{joyPointer=e.pointerId;joy.setPointerCapt
 joy.addEventListener("pointermove",e=>{if(e.pointerId===joyPointer)joystickMove(e)});
 function joyEnd(){joyPointer=null;moveX=0;moveZ=0;stick.style.transform="translate(0,0)"}
 joy.addEventListener("pointerup",joyEnd);joy.addEventListener("pointercancel",joyEnd);
-function movePlayer(dt){let x=0,z=0;if(keys.KeyW||keys.ArrowUp)z-=1;if(keys.KeyS||keys.ArrowDown)z+=1;if(keys.KeyA||keys.ArrowLeft)x-=1;if(keys.KeyD||keys.ArrowRight)x+=1;x+=moveX;z+=moveZ;const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const dir=forward.multiplyScalar(-z).add(right.multiplyScalar(x));if(dir.lengthSq()>.001){dir.normalize();player.position.addScaledVector(dir,7.2*dt);player.rotation.y=Math.atan2(dir.x,dir.z)}velocityY-=18*dt;player.position.y+=velocityY*dt;if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92)}
+function movePlayer(dt){
+ let x=0,z=0;
+ if(keys.KeyW||keys.ArrowUp)z-=1;if(keys.KeyS||keys.ArrowDown)z+=1;
+ if(keys.KeyA||keys.ArrowLeft)x-=1;if(keys.KeyD||keys.ArrowRight)x+=1;
+ x+=moveX;z+=moveZ;const len=Math.hypot(x,z);
+ if(len>1){x/=len;z/=len}
+ const moving=Math.hypot(x,z)>.08;
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ const dir=forward.multiplyScalar(-z).add(right.multiplyScalar(x));
+ if(moving){
+   dir.normalize();
+   player.position.addScaledVector(dir,7.2*dt);
+   player.rotation.y=Math.atan2(dir.x,dir.z);
+ }
+ velocityY-=18*dt;player.position.y+=velocityY*dt;
+ if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
+ const nextState=!onGround&&characterActions.jump?"jump":moving?(len>.78?"run":"walk"):"idle";
+ if(nextState!==currentLocomotion){currentLocomotion=nextState;playCharacterAction(nextState);}
+}
 function updateCamera(dt){const target=new THREE.Vector3(player.position.x,player.position.y+1.05,player.position.z);const offset=new THREE.Vector3(Math.sin(yaw)*5.2,2.35+pitch*2,Math.cos(yaw)*5.2);const desired=target.clone().add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+.25,target.z)}
 function updateBots(dt,t){for(const b of bots){if(!b.alive)continue;b.phase+=dt*.8;const dx=player.position.x-b.group.position.x,dz=player.position.z-b.group.position.z,d=Math.hypot(dx,dz);if(d<22&&d>5){b.group.position.x+=(dx/d)*dt*1.15;b.group.position.z+=(dz/d)*dt*1.15;b.group.rotation.y=Math.atan2(dx,dz)}else{b.group.position.x+=Math.sin(b.phase)*dt*.55;b.group.position.z+=Math.cos(b.phase*.7)*dt*.55}if(d<3.3&&Math.random()<dt*.16){health=Math.max(0,health-4);updateHud()}}}
 function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);if(started&&!paused){elapsed+=dt;movePlayer(dt);if(characterMixer)characterMixer.update(dt);updateBots(dt,elapsed);if(elapsed>35){zoneRadius=Math.max(19,49-(elapsed-35)*.22);zone.scale.setScalar(zoneRadius/49);document.querySelector("#zone-label").textContent="SHRINKING";if(Math.hypot(player.position.x,player.position.z)>zoneRadius){health=Math.max(0,health-dt*2);updateHud()}}if(health<=0){paused=true;notify("MATCH OVER — TRY AGAIN");pauseScreen.classList.remove("hidden");pauseScreen.querySelector("h2").textContent="MATCH OVER"}updateCamera(dt)}else if(!started){camera.position.set(9,7,12);camera.lookAt(0,0,0);player.rotation.y=Math.sin(performance.now()*.00025)*.2}renderer.render(scene,camera)}
