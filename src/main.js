@@ -65,8 +65,8 @@ function playCharacterAction(name, fade = 0.22) {
   activeCharacterAction = next;
 }
 
-const characterLoader = new GLTFLoader();
-characterLoader.load(
+const characterLoader = GLTFLoader ? new GLTFLoader() : null;
+if (characterLoader) characterLoader.load(
   "https://models.vinish.dev/animations/mannequin-man.glb",
   (gltf) => {
     const model = gltf.scene;
