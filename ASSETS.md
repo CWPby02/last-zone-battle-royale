@@ -1,11 +1,17 @@
 # Character asset
 
-The first realistic male character visual pass uses the **Male Athlete Character** GLB from Mint.
+## Current player character
 
-- Model page: https://mint.gg/free-3d-models/male-athlete-character
-- Direct GLB: https://cdn.mint.gg/owned-artifacts/6e6644048bf22fc6a8d1ed5d3098919b162b724fb157fbae88d27dea7d66b0c6
-- License: CC0 1.0 Universal (public domain dedication, including commercial use, no attribution required).
-- Published model facts: 19,326 triangles, embedded textures, 1.4 MB.
-- Current limitation: this direct model file is static and has no skeleton or animation clips. It is a visual milestone only. Rigging, skinning, and natural locomotion must be added in a later phase; do not describe the character as fully animated yet.
+- Model: **Mannequin Man**, by vinish.dev.
+- Model page: https://vinish.dev/free-3d-models/character-animations
+- Direct GLB: https://models.vinish.dev/animations/mannequin-man.glb
+- License: **CC BY 4.0**. Attribution required:
+  "Mannequin Man" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0.
+- Published model details: 41,068 triangles, 65-bone humanoid skeleton, 1.79 m tall, 36 embedded animation clips.
+- Runtime uses the embedded Idle, Walk, Run, and Jump clips when available. The game controller moves the character; the animation clips animate the rig in place.
 
-The game loads the GLB at runtime, so an internet connection is currently required.
+## Previous visual prototype
+
+The earlier static Male Athlete Character from Mint has been replaced in the player slot. It had no skeleton or animation clips and is no longer the active player asset.
+
+The game loads the character from an external URL, so an internet connection is required. This mannequin is an animation-development placeholder, not the final photorealistic character.
