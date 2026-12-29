@@ -113,8 +113,21 @@ const startScreen=document.querySelector("#start-screen"),pauseScreen=document.q
 const toast=document.querySelector("#toast");
 function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(notify.t);notify.t=setTimeout(()=>toast.classList.remove("show"),1700)}
 function updateHud(){document.querySelector("#health-value").textContent=Math.round(health);document.querySelector("#health-fill").style.width=health+"%";document.querySelector("#kills").textContent=String(kills).padStart(2,"0");document.querySelector("#survivors").textContent=String(1+bots.filter(b=>b.alive).length).padStart(2,"0")}
-function begin(){started=true;paused=false;startScreen.classList.add("hidden");pauseScreen.classList.add("hidden");notify("TRAINING ISLAND — GO!");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()}
-document.querySelector("#start").addEventListener("click",begin);
+function begin(){
+  if(started) return;
+  started=true;
+  paused=false;
+  startScreen.classList.add("hidden");
+  pauseScreen.classList.add("hidden");
+  notify("TRAINING ISLAND — GO!");
+  if(matchMedia("(pointer:fine)").matches) canvas.requestPointerLock?.();
+}
+const startButton=document.querySelector("#start");
+startButton.addEventListener("pointerup", (event) => {
+  event.preventDefault();
+  begin();
+});
+startButton.addEventListener("click", begin);
 document.querySelector("#pause").addEventListener("click",()=>{if(!started)return;paused=true;pauseScreen.classList.remove("hidden");document.exitPointerLock?.()});
 document.querySelector("#resume").addEventListener("click",()=>{paused=false;pauseScreen.classList.add("hidden");if(matchMedia("(pointer:fine)").matches)canvas.requestPointerLock?.()});
 document.addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="Space"&&started&&!paused&&onGround){velocityY=7.2;onGround=false}});
