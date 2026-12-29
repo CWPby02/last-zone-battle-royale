@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#101714">
+  <title>LAST ZONE — Battle Royale Survival</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <main id="game">
+    <canvas id="world"></canvas>
+    <div class="vignette"></div>
+    <header class="topbar">
+      <a class="brand" href="#"><span class="brand-mark">L</span><span>LAST<span class="accent">ZONE</span><small>BATTLE ROYALE SURVIVAL</small></span></a>
+      <div class="top-status"><span class="live-dot"></span> TRAINING ISLAND <b>01</b></div>
+      <button id="pause" class="icon-button" aria-label="Pause">Ⅱ</button>
+    </header>
+    <section class="hud">
+      <div class="match-info"><span class="eyebrow">SURVIVORS</span><strong id="survivors">12</strong><span class="divider"></span><span class="eyebrow">ELIMINATIONS</span><strong id="kills">00</strong></div>
+      <div class="zone-info"><span class="zone-ring"></span><span><small>SAFE ZONE</small><b id="zone-label">STABLE</b></span></div>
+    </section>
+    <div class="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div class="bottom-hud">
+      <div class="health-panel"><div class="health-head"><span>VITALS</span><b id="health-value">100</b></div><div class="health-track"><i id="health-fill"></i></div><div class="weapon-label"><span class="weapon-icon">▰</span><span>FIELD RIFLE</span><small>∞</small></div></div>
+      <div class="hint" id="hint">WASD MOVE <span>•</span> MOUSE LOOK <span>•</span> CLICK FIRE</div>
+    </div>
+    <div class="mobile-controls" id="mobile-controls">
+      <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
+      <div class="mobile-actions"><button id="jump" class="action-btn">↑<small>JUMP</small></button><button id="fire" class="fire-btn">FIRE</button></div>
+    </div>
+    <div class="start-screen" id="start-screen">
+      <div class="start-card">
+        <div class="pretitle"><span></span> CWP ORIGINAL GAME PROJECT</div>
+        <h1>LAST<span>ZONE</span></h1>
+        <p class="subtitle">BATTLE ROYALE <b>•</b> SURVIVAL</p>
+        <p class="intro">Drop into the training island. Explore the terrain, test your movement and prepare for the final zone.</p>
+        <button id="start" class="start-btn">ENTER THE ISLAND <span>↗</span></button>
+        <div class="control-note">PC: WASD + MOUSE <span>—</span> MOBILE: ON-SCREEN CONTROLS</div>
+      </div>
+    </div>
+    <div class="pause-screen hidden" id="pause-screen"><div class="pause-card"><span class="eyebrow">FIELD STATUS</span><h2>PAUSED</h2><button id="resume" class="start-btn">RESUME MATCH ↗</button></div></div>
+    <div class="toast" id="toast">TRAINING ISLAND LOADED</div>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
