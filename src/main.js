@@ -52,9 +52,14 @@ scene.add(player);
 const characterRoot = new THREE.Group();
 player.add(characterRoot);
 let characterLoaded = false;
-const { GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js");
-const characterLoader = new GLTFLoader();
-characterLoader.load(
+let GLTFLoader = null;
+try {
+  ({ GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js"));
+} catch (error) {
+  console.error("GLTFLoader import failed; continuing without external character model:", error);
+}
+const characterLoader = GLTFLoader ? new GLTFLoader() : null;
+if (characterLoader) characterLoader.load(
   "https://cdn.mint.gg/owned-artifacts/6e6644048bf22fc6a8d1ed5d3098919b162b724fb157fbae88d27dea7d66b0c6",
   (gltf) => {
     const model = gltf.scene;
@@ -84,11 +89,14 @@ characterLoader.load(
 const bots=[];
 const botMat=mat(0x8b5141);
 for(let i=0;i<11;i++){
- const g=new THREE.Group();const b=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.8,4,7),botMat.clone());b.position.y=1;b.castShadow=true;g.add(b);
- const h=new THREE.Mesh(new THREE.SphereGeometry(.24,18,14),skin);h.position.y=1.75;g.add(h);
- for(const side of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,8),new THREE.MeshStandardMaterial({color:0xe8dfce}));eye.position.set(side*.075,1.79,.215);g.add(eye);const pupil=new THREE.Mesh(new THREE.SphereGeometry(.012,8,8),rubberMat);pupil.position.set(side*.075,1.79,.236);g.add(pupil)}
- const botArmL=limb(g,[-.32,1.35,0],[-.42,.98,.2],.11,botMat),botArmR=limb(g,[.32,1.35,0],[.42,.98,.2],.11,botMat);
- const packBot=new THREE.Mesh(new THREE.BoxGeometry(.42,.55,.2),mat(0x414a3d));packBot.position.set(0,1.1,.35);g.add(packBot);
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.4,.85,5,9),botMat.clone());
+ body.position.y=1.02;body.castShadow=true;body.receiveShadow=true;g.add(body);
+ const headMat=mat(0x9b806b);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.245,16,12),headMat);
+ head.position.y=1.72;head.castShadow=true;g.add(head);
+ const packBot=new THREE.Mesh(new THREE.BoxGeometry(.42,.55,.2),mat(0x414a3d));
+ packBot.position.set(0,1.08,.34);packBot.castShadow=true;g.add(packBot);
  const a=i/11*Math.PI*2,r=23+Math.random()*26;g.position.set(Math.cos(a)*r,0,Math.sin(a)*r);scene.add(g);
  bots.push({group:g,alive:true,phase:Math.random()*6,health:100});
 }
